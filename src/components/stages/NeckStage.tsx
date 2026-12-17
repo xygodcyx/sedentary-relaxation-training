@@ -1,200 +1,202 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { soundEngine } from '../../audio/soundEngine';
 import { STAGES } from '../../data/stages';
-import type { JudgeGrade, StageResult } from '../../types/game';
+import type { StageResult } from '../../types/game';
 
 interface StageProps {
-  handsFree: boolean;
+  paused: boolean;
   onComplete: (result: StageResult) => void;
 }
 
 interface NeckStep {
   label: string;
-  angleDeg: number;
-  targetDurationMs: number;
+  voice: string;
+  durationMs: number;
   guide: string;
   rigTilt: number;
   rigNod: number;
 }
 
+const PREP_MS = 3000;
+
 const NECK_STEPS: NeckStep[] = [
   {
     label: '向左慢倾 30°',
-    angleDeg: -30,
-    targetDurationMs: 4800,
-    guide: '双肩下沉不动，左耳缓慢靠向左肩，感受右侧颈部温和拉伸。',
+    voice: '头向左缓慢倾倒，双肩下沉不动',
+    durationMs: 6000,
+    guide: '双肩自然下垂不动，左耳缓慢靠向左肩，感受右侧颈部温和拉伸。',
     rigTilt: -26,
     rigNod: 0,
   },
   {
-    label: '缓慢回正中立',
-    angleDeg: 0,
-    targetDurationMs: 2800,
-    guide: '头顶像被轻轻向上拎起，还原中立位并放松下巴。',
-    rigTilt: 0,
-    rigNod: 0,
-  },
-  {
     label: '向右慢倾 30°',
-    angleDeg: 30,
-    targetDurationMs: 4800,
+    voice: '慢慢回正，再向右缓慢倾倒',
+    durationMs: 6000,
     guide: '保持左肩沉稳，右耳缓慢靠向右肩，不要耸肩代偿。',
     rigTilt: 26,
     rigNod: 0,
   },
   {
     label: '收下巴微低 15°',
-    angleDeg: 15,
-    targetDurationMs: 4800,
+    voice: '回正，收下巴轻轻低头，放松后颈',
+    durationMs: 6000,
     guide: '先水平向后微收下巴，再轻轻低头 15°，拉松后颈枕下肌。',
     rigTilt: 0,
-    rigNod: 10,
+    rigNod: 11,
+  },
+  {
+    label: '回正中立深呼吸',
+    voice: '缓慢抬头回正，深吸一口气放松',
+    durationMs: 4000,
+    guide: '头顶像被轻轻向上拎起，回到中立位并放松咬肌和下巴。',
+    rigTilt: 0,
+    rigNod: 0,
   },
 ];
 
-export function NeckStage({ handsFree, onComplete }: StageProps) {
+export function NeckStage({ paused, onComplete }: StageProps) {
   const stage = STAGES.neck;
+  const [prepLeftMs, setPrepLeftMs] = useState(PREP_MS);
   const [stepIdx, setStepIdx] = useState(0);
-  const [holding, setHolding] = useState(false);
-  const [progress, setProgress] = useState(0);
+  const [stepProgress, setStepProgress] = useState(0);
   const [score, setScore] = useState(0);
-  const [perfectCount, setPerfectCount] = useState(0);
-  const [goodCount, setGoodCount] = useState(0);
-  const [judge, setJudge] = useState<{ grade: JudgeGrade; text: string } | null>(null);
-  const [lockedTransition, setLockedTransition] = useState(false);
+  const [banner, setBanner] = useState('双手离开键鼠，跟着画面缓慢做即可');
 
   const startedAtRef = useRef(Date.now());
+  const prepRef = useRef(PREP_MS);
+  const lastPrepSecRef = useRef(4);
   const progressRef = useRef(0);
-  const lastTickStepRef = useRef(-1);
+  const lastTickRef = useRef(-1);
   const completedRef = useRef(false);
+  const pausedRef = useRef(paused);
+  pausedRef.current = paused;
 
+  const isPrep = prepLeftMs > 0;
   const step = NECK_STEPS[stepIdx];
-  const stiffnessLeft = Math.max(
-    0,
-    Math.round(stage.initialStiffness * (1 - (stepIdx + progress) / NECK_STEPS.length)),
-  );
-
-  const advanceStep = useCallback(
-    (grade: JudgeGrade, points: number, nextScore: number, nextPerf: number, nextGood: number) => {
-      setLockedTransition(true);
-      setHolding(false);
-      setScore(nextScore);
-      setPerfectCount(nextPerf);
-      setGoodCount(nextGood);
-      setJudge({
-        grade,
-        text: grade === 'PERFECT' ? `PERFECT +${points} // 稳定释放` : `GOOD +${points} // 已松解`,
-      });
-      if (grade === 'PERFECT') {
-        soundEngine.playPerfect();
-      } else {
-        soundEngine.playGood();
-      }
-
-      window.setTimeout(() => {
-        if (stepIdx + 1 >= NECK_STEPS.length) {
-          if (!completedRef.current) {
-            completedRef.current = true;
-            soundEngine.playStageClear();
-            onComplete({
-              zoneId: 'neck',
-              score: Math.min(stage.maxScore, nextScore),
-              maxScore: stage.maxScore,
-              perfectCount: nextPerf,
-              goodCount: nextGood,
-              totalSteps: NECK_STEPS.length,
-              durationSec: Math.max(1, Math.round((Date.now() - startedAtRef.current) / 1000)),
-              completed: true,
-            });
-          }
-          return;
-        }
-        progressRef.current = 0;
-        lastTickStepRef.current = -1;
-        setProgress(0);
-        setStepIdx((prev) => prev + 1);
-        setLockedTransition(false);
-      }, 820);
-    },
-    [onComplete, stage.maxScore, stepIdx],
-  );
+  const nextStep = NECK_STEPS[stepIdx + 1];
 
   useEffect(() => {
-    if (lockedTransition) return;
-    if (!holding && !handsFree) return;
+    soundEngine.speak('第一关，颈椎解锁，请双手离开键鼠，准备开始');
+    return () => soundEngine.stopVoice();
+  }, []);
 
+  // Prep countdown
+  useEffect(() => {
+    if (!isPrep) return;
     let rafId = 0;
     let lastTs = performance.now();
 
     const loop = (now: number) => {
       const dt = Math.min(80, now - lastTs);
       lastTs = now;
-      const next = Math.min(1, progressRef.current + dt / step.targetDurationMs);
-      progressRef.current = next;
-      setProgress(next);
+      if (!pausedRef.current) {
+        const next = Math.max(0, prepRef.current - dt);
+        prepRef.current = next;
+        setPrepLeftMs(next);
 
-      const quarter = Math.floor(next * 4);
-      if (quarter > lastTickStepRef.current && quarter < 4) {
-        lastTickStepRef.current = quarter;
-        soundEngine.playTick(next);
-      }
+        const sec = Math.ceil(next / 1000);
+        if (sec < lastPrepSecRef.current && sec > 0) {
+          lastPrepSecRef.current = sec;
+          soundEngine.playCountdownBeep(false);
+        }
 
-      if (next >= 1) {
-        const pts = 75;
-        advanceStep('PERFECT', pts, score + pts, perfectCount + 1, goodCount);
-        return;
+        if (next <= 0) {
+          soundEngine.playCountdownBeep(true);
+          soundEngine.speak(NECK_STEPS[0].voice);
+          setBanner('开始带练 · 全程无需碰键鼠');
+          return;
+        }
       }
       rafId = requestAnimationFrame(loop);
     };
 
     rafId = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(rafId);
-  }, [
-    advanceStep,
-    goodCount,
-    handsFree,
-    holding,
-    lockedTransition,
-    perfectCount,
-    score,
-    step.targetDurationMs,
-  ]);
+  }, [isPrep]);
 
+  // Auto-guided steps loop
   useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.code === 'Space' && !e.repeat) {
-        e.preventDefault();
-        soundEngine.unlock();
-        if (!lockedTransition) setHolding(true);
-      }
-    };
-    const onKeyUp = (e: KeyboardEvent) => {
-      if (e.code === 'Space') {
-        e.preventDefault();
-        setHolding(false);
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    window.addEventListener('keyup', onKeyUp);
-    return () => {
-      window.removeEventListener('keydown', onKeyDown);
-      window.removeEventListener('keyup', onKeyUp);
-    };
-  }, [lockedTransition]);
+    if (isPrep || completedRef.current) return;
+    let rafId = 0;
+    let lastTs = performance.now();
+    progressRef.current = 0;
+    lastTickRef.current = -1;
 
-  const activeTilt = step.rigTilt * Math.min(1, progress * 1.25);
-  const activeNod = step.rigNod * Math.min(1, progress * 1.25);
-  const remainSec = Math.max(0, ((1 - progress) * step.targetDurationMs) / 1000).toFixed(1);
+    const loop = (now: number) => {
+      const dt = Math.min(80, now - lastTs);
+      lastTs = now;
+      if (!pausedRef.current) {
+        const next = Math.min(1, progressRef.current + dt / step.durationMs);
+        progressRef.current = next;
+        setStepProgress(next);
+
+        const beat = Math.floor(next * 4);
+        if (beat > lastTickRef.current && beat < 4) {
+          lastTickRef.current = beat;
+          soundEngine.playTick(next);
+        }
+
+        if (next >= 1) {
+          const nextScore = Math.min(stage.maxScore, (stepIdx + 1) * 75);
+          setScore(nextScore);
+          soundEngine.playPerfect();
+          setBanner(`DONE +75 // ${step.label}已松解`);
+
+          if (stepIdx + 1 >= NECK_STEPS.length) {
+            completedRef.current = true;
+            soundEngine.playStageClear();
+            window.setTimeout(() => {
+              onComplete({
+                zoneId: 'neck',
+                score: stage.maxScore,
+                maxScore: stage.maxScore,
+                completedSteps: NECK_STEPS.length,
+                totalSteps: NECK_STEPS.length,
+                durationSec: Math.max(1, Math.round((Date.now() - startedAtRef.current) / 1000)),
+                completed: true,
+              });
+            }, 650);
+            return;
+          }
+
+          const upcoming = NECK_STEPS[stepIdx + 1];
+          soundEngine.speak(upcoming.voice);
+          setStepIdx((prev) => prev + 1);
+          setStepProgress(0);
+          return;
+        }
+      }
+      rafId = requestAnimationFrame(loop);
+    };
+
+    rafId = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(rafId);
+  }, [isPrep, onComplete, stage.maxScore, step.durationMs, step.label, stepIdx]);
+
+  // Smooth ease-in-hold-out rig motion
+  const easeFactor = isPrep
+    ? 0
+    : stepProgress < 0.16
+      ? stepProgress / 0.16
+      : stepProgress > 0.86
+        ? (1 - stepProgress) / 0.14
+        : 1;
+  const activeTilt = step.rigTilt * easeFactor;
+  const activeNod = step.rigNod * easeFactor;
+
+  const overallRatio = isPrep ? 0 : (stepIdx + stepProgress) / NECK_STEPS.length;
+  const stiffnessLeft = Math.max(0, Math.round(stage.initialStiffness * (1 - overallRatio)));
+  const remainSec = isPrep
+    ? String(Math.max(1, Math.ceil(prepLeftMs / 1000)))
+    : Math.max(0, ((1 - stepProgress) * step.durationMs) / 1000).toFixed(1);
 
   return (
     <div className="arena-card">
       <div className="arena-header">
-        <div>
-          <div className="arena-title-row">
-            <span className="zone-code">{stage.code}</span>
-            <h2 className="arena-title">{stage.title}</h2>
-            <span className="mono-label">{stage.enTitle}</span>
-          </div>
+        <div className="arena-title-row">
+          <span className="zone-code">{stage.code}</span>
+          <h2 className="arena-title">{stage.title}</h2>
+          <span className="mono-label">{stage.enTitle}</span>
         </div>
         <div className="arena-score-box">
           <div className="score-chip">僵硬 {stiffnessLeft}%</div>
@@ -203,21 +205,14 @@ export function NeckStage({ handsFree, onComplete }: StageProps) {
       </div>
 
       <div className="judge-banner" aria-live="polite">
-        {judge ? (
-          <div className={`judge-stamp is-${judge.grade.toLowerCase()}`}>{judge.text}</div>
-        ) : (
-          <div className="mono-label">
-            {handsFree
-              ? '免手模式已开启：跟随画面倾角缓慢保持姿势'
-              : '按住下方大开关（或长按空格）同步倾头保持'}
-          </div>
-        )}
+        <div className={`judge-stamp ${isPrep ? 'is-ok' : 'is-perfect'}`}>
+          {paused ? '已暂停带练' : banner}
+        </div>
       </div>
 
       <div className="arena-body">
         <div className="visual-bay">
-          <svg viewBox="0 0 260 220" width="260" height="220" aria-label="颈椎倾角仪示意图">
-            {/* Protractor Arc */}
+          <svg viewBox="0 0 260 220" width="260" height="220" aria-label="颈椎倾角带练示意图">
             <path
               d="M 45 110 A 85 85 0 0 1 215 110"
               fill="none"
@@ -236,12 +231,12 @@ export function NeckStage({ handsFree, onComplete }: StageProps) {
               +30°
             </text>
 
-            {/* Target angle marker */}
-            <g transform={`rotate(${step.rigTilt} 130 132)`}>
-              <rect x="124" y="26" width="12" height="16" fill="#B8F227" stroke="#121212" strokeWidth="2.5" />
-            </g>
+            {!isPrep && (
+              <g transform={`rotate(${step.rigTilt} 130 132)`}>
+                <rect x="124" y="26" width="12" height="16" fill="#B8F227" stroke="#121212" strokeWidth="2.5" />
+              </g>
+            )}
 
-            {/* Fixed Shoulders */}
             <path
               d="M 48 196 L 74 156 L 186 156 L 212 196 Z"
               fill="#FFFFFF"
@@ -258,17 +253,16 @@ export function NeckStage({ handsFree, onComplete }: StageProps) {
               fill="#B8F227"
               fontFamily="monospace"
             >
-              SHOULDERS LOCKED
+              HANDS FREE
             </text>
 
-            {/* Rotating Neck + Head Rig */}
             <g transform={`rotate(${activeTilt} 130 152) translate(0 ${activeNod})`}>
               <rect
                 x="116"
                 y="116"
                 width="28"
                 height="40"
-                fill={progress >= 0.9 ? '#B8F227' : '#FF521B'}
+                fill={isPrep ? '#E4DEC9' : stepProgress > 0.7 ? '#B8F227' : '#FF521B'}
                 stroke="#121212"
                 strokeWidth="3"
               />
@@ -281,53 +275,40 @@ export function NeckStage({ handsFree, onComplete }: StageProps) {
                 stroke="#121212"
                 strokeWidth="3.5"
               />
-              {/* Face visor */}
               <rect x="108" y="76" width="44" height="16" fill="#121212" />
               <rect x="116" y="81" width="8" height="6" fill="#B8F227" />
               <rect x="136" y="81" width="8" height="6" fill="#B8F227" />
               <line x1="118" y1="104" x2="142" y2="104" stroke="#121212" strokeWidth="3" />
-              {/* Centerline needle */}
               <line x1="130" y1="34" x2="130" y2="56" stroke="#FF521B" strokeWidth="3" />
             </g>
           </svg>
         </div>
 
         <div className="control-bay">
-          <div className="cue-box">
-            <div className="cue-step-label">
-              动作 {stepIdx + 1} / {NECK_STEPS.length} · 剩余 {remainSec}s
+          <div className={`coach-timer-card ${isPrep ? 'is-prep' : 'is-active'}`}>
+            <div className="coach-timer-top">
+              <span className="eyebrow-tag">
+                {isPrep ? 'PREP // 准备姿态' : `动作 ${stepIdx + 1} / ${NECK_STEPS.length}`}
+              </span>
+              <span className="coach-big-sec">{remainSec}s</span>
             </div>
-            <h3 className="cue-main">{step.label}</h3>
-            <p className="cue-detail">{step.guide}</p>
+            <h3 className="cue-main">{isPrep ? '双手离开键鼠 · 沉肩坐直' : step.label}</h3>
+            <p className="cue-detail">{isPrep ? stage.prepTip : step.guide}</p>
           </div>
 
-          <div className="nb-meter" aria-label={`当前动作保持进度 ${Math.round(progress * 100)}%`}>
+          <div className="nb-meter" aria-label={`本拍进度 ${Math.round((isPrep ? 1 - prepLeftMs / PREP_MS : stepProgress) * 100)}%`}>
             <div
-              className={`nb-meter-fill ${progress >= 0.85 ? 'is-volt' : ''}`}
-              style={{ width: `${Math.round(progress * 100)}%` }}
+              className={`nb-meter-fill ${isPrep ? 'is-cobalt' : 'is-volt'}`}
+              style={{
+                width: `${Math.round((isPrep ? 1 - prepLeftMs / PREP_MS : stepProgress) * 100)}%`,
+              }}
             />
           </div>
 
-          <button
-            type="button"
-            className={`nb-btn big-action-btn ${
-              holding || handsFree ? 'nb-btn-volt is-pressed' : 'nb-btn-accent'
-            }`}
-            disabled={lockedTransition}
-            onPointerDown={() => {
-              soundEngine.unlock();
-              if (!lockedTransition) setHolding(true);
-            }}
-            onPointerUp={() => setHolding(false)}
-            onPointerLeave={() => setHolding(false)}
-            onPointerCancel={() => setHolding(false)}
-          >
-            {handsFree
-              ? `免手同步中 (${Math.round(progress * 100)}%)`
-              : holding
-                ? `稳住别松 · ${remainSec}s`
-                : '按住倾头保持 (SPACE)'}
-          </button>
+          <div className="next-cue-strip">
+            <span className="mono-label">NEXT</span>
+            <span>{isPrep ? NECK_STEPS[0].label : nextStep ? nextStep.label : '本关完成 · 自动切入下一部位'}</span>
+          </div>
 
           <div className="safety-line">{stage.safetyNote}</div>
         </div>

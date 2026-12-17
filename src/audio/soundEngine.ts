@@ -1,13 +1,25 @@
 class SoundEngine {
   private ctx: AudioContext | null = null;
   private enabled = true;
+  private voiceEnabled = true;
 
   public setEnabled(enabled: boolean): void {
     this.enabled = enabled;
   }
 
+  public setVoiceEnabled(enabled: boolean): void {
+    this.voiceEnabled = enabled;
+    if (!enabled) {
+      this.stopVoice();
+    }
+  }
+
   public isEnabled(): boolean {
     return this.enabled;
+  }
+
+  public isVoiceEnabled(): boolean {
+    return this.voiceEnabled;
   }
 
   private ensureContext(): AudioContext | null {
@@ -29,6 +41,31 @@ class SoundEngine {
     this.ensureContext();
   }
 
+  public speak(text: string): void {
+    if (!this.voiceEnabled || typeof window === 'undefined') return;
+    if (!('speechSynthesis' in window) || typeof SpeechSynthesisUtterance === 'undefined') return;
+    try {
+      window.speechSynthesis.cancel();
+      const utter = new SpeechSynthesisUtterance(text);
+      utter.lang = 'zh-CN';
+      utter.rate = 1.02;
+      utter.pitch = 1.0;
+      utter.volume = 0.88;
+      window.speechSynthesis.speak(utter);
+    } catch {
+      // Gracefully ignore restricted WebView TTS errors
+    }
+  }
+
+  public stopVoice(): void {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+    try {
+      window.speechSynthesis.cancel();
+    } catch {
+      // Ignore
+    }
+  }
+
   public playClick(): void {
     const ctx = this.ensureContext();
     if (!ctx) return;
@@ -44,6 +81,22 @@ class SoundEngine {
     gain.connect(ctx.destination);
     osc.start(now);
     osc.stop(now + 0.045);
+  }
+
+  public playCountdownBeep(isFinal = false): void {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(isFinal ? 660 : 420, now);
+    gain.gain.setValueAtTime(0.09, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + (isFinal ? 0.18 : 0.09));
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + (isFinal ? 0.2 : 0.1));
   }
 
   public playTick(progress = 0.5): void {
@@ -67,14 +120,13 @@ class SoundEngine {
     const ctx = this.ensureContext();
     if (!ctx) return;
     const now = ctx.currentTime;
-    const notes = [523.25, 783.99];
-    notes.forEach((freq, idx) => {
+    [523.25, 783.99].forEach((freq, idx) => {
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
       osc.type = 'triangle';
       const t = now + idx * 0.065;
       osc.frequency.setValueAtTime(freq, t);
-      gain.gain.setValueAtTime(0.11, t);
+      gain.gain.setValueAtTime(0.1, t);
       gain.gain.exponentialRampToValueAtTime(0.001, t + 0.22);
       osc.connect(gain);
       gain.connect(ctx.destination);
@@ -91,7 +143,7 @@ class SoundEngine {
     const gain = ctx.createGain();
     osc.type = 'sine';
     osc.frequency.setValueAtTime(440, now);
-    gain.gain.setValueAtTime(0.09, now);
+    gain.gain.setValueAtTime(0.08, now);
     gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
     osc.connect(gain);
     gain.connect(ctx.destination);
@@ -120,7 +172,7 @@ class SoundEngine {
     filter.Q.value = 1.6;
 
     const gain = ctx.createGain();
-    gain.gain.setValueAtTime(0.16, now);
+    gain.gain.setValueAtTime(0.15, now);
     gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
 
     noise.connect(filter);
@@ -140,7 +192,7 @@ class SoundEngine {
     const base = 180 + stepIndex * 42;
     osc.frequency.setValueAtTime(base, now);
     osc.frequency.exponentialRampToValueAtTime(base * 1.45, now + 0.055);
-    gain.gain.setValueAtTime(0.08, now);
+    gain.gain.setValueAtTime(0.075, now);
     gain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
     osc.connect(gain);
     gain.connect(ctx.destination);
@@ -158,7 +210,7 @@ class SoundEngine {
     const gain = ctx.createGain();
     osc.type = 'triangle';
     osc.frequency.setValueAtTime(freq, now);
-    gain.gain.setValueAtTime(0.1, now);
+    gain.gain.setValueAtTime(0.09, now);
     gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
     osc.connect(gain);
     gain.connect(ctx.destination);
@@ -198,7 +250,7 @@ class SoundEngine {
       osc.type = 'triangle';
       const t = now + idx * 0.085;
       osc.frequency.setValueAtTime(freq, t);
-      gain.gain.setValueAtTime(0.11, t);
+      gain.gain.setValueAtTime(0.1, t);
       gain.gain.exponentialRampToValueAtTime(0.001, t + 0.25);
       osc.connect(gain);
       gain.connect(ctx.destination);
@@ -217,7 +269,7 @@ class SoundEngine {
       osc.type = 'triangle';
       const t = now + idx * 0.09;
       osc.frequency.setValueAtTime(freq, t);
-      gain.gain.setValueAtTime(0.12, t);
+      gain.gain.setValueAtTime(0.11, t);
       gain.gain.exponentialRampToValueAtTime(0.001, t + 0.38);
       osc.connect(gain);
       gain.connect(ctx.destination);

@@ -4,9 +4,12 @@ import { BodyBlueprint } from './components/BodyBlueprint';
 import {
   ArrowLeftIcon,
   ClockIcon,
-  HandsFreeIcon,
+  PauseIcon,
+  PlayIcon,
+  SkipIcon,
   SoundIcon,
   TrophyIcon,
+  VoiceIcon,
   ZoneIcon,
 } from './components/Icons';
 import { LeaderboardModal } from './components/LeaderboardModal';
@@ -73,10 +76,11 @@ export function App() {
     right: 0,
   });
 
-  // Active session queue
+  // Active guided session queue
   const [sessionMode, setSessionMode] = useState<GameMode>('full');
   const [queue, setQueue] = useState<ZoneId[]>(STAGE_ORDER);
   const [queueIndex, setQueueIndex] = useState(0);
+  const [paused, setPaused] = useState(false);
   const [sessionResults, setSessionResults] = useState<StageResult[]>([]);
   const [newlyUnlockedBadges, setNewlyUnlockedBadges] = useState<string[]>([]);
   const [syncStatus, setSyncStatus] = useState<SyncStatus>({
@@ -102,10 +106,11 @@ export function App() {
     return () => window.clearTimeout(t);
   }, [toast]);
 
-  // Boot: load Bilibili Toy profile, cloud save (once!), and container safe-area
+  // Boot: load Bilibili Toy profile, cloud save (once), and container safe-area
   useEffect(() => {
     let active = true;
     soundEngine.setEnabled(saveRef.current.soundEnabled);
+    soundEngine.setVoiceEnabled(saveRef.current.voiceEnabled);
 
     toyBridge.fetchUserProfile().then((p) => {
       if (active) setProfile(p);
@@ -115,6 +120,7 @@ export function App() {
       if (!active) return;
       setSaveData(data);
       soundEngine.setEnabled(data.soundEnabled);
+      soundEngine.setVoiceEnabled(data.voiceEnabled);
       if (warning) showToast(warning);
     });
 
@@ -151,7 +157,8 @@ export function App() {
         if (prev === null) return null;
         if (prev <= 1) {
           soundEngine.playStageClear();
-          showToast('已连续久坐 45 分钟，起身松一下颈肩！');
+          soundEngine.speak('已经连续久坐 45 分钟，起身松一下颈肩吧');
+          showToast('已连续久坐 45 分钟，立刻放手松一下颈肩！');
           return 0;
         }
         return prev - 1;
@@ -170,15 +177,16 @@ export function App() {
     dirtySaveRef.current = true;
   };
 
-  const toggleHandsFree = () => {
+  const toggleVoice = () => {
     soundEngine.unlock();
     soundEngine.playClick();
-    const next = !saveData.handsFree;
-    const updated = { ...saveData, handsFree: next };
+    const next = !saveData.voiceEnabled;
+    soundEngine.setVoiceEnabled(next);
+    const updated = { ...saveData, voiceEnabled: next };
     setSaveData(updated);
     writeLocalSave(updated);
     dirtySaveRef.current = true;
-    showToast(next ? '已开启免手模式：动作将自动跟拍推进' : '已切回互动同步模式');
+    showToast(next ? '已开启中文语音带练（可闭眼听口令）' : '已关闭语音口令（保留节拍提示音）');
   };
 
   const startSession = (mode: GameMode, singleZone?: ZoneId) => {
@@ -189,6 +197,7 @@ export function App() {
     setSessionMode(mode);
     setQueue(nextQueue);
     setQueueIndex(0);
+    setPaused(false);
     setSessionResults([]);
     setNewlyUnlockedBadges([]);
     if (reminderLeftSec === 0) setReminderLeftSec(null);
@@ -196,7 +205,9 @@ export function App() {
   };
 
   const finalizeSession = useCallback(async (allResults: StageResult[]) => {
+    soundEngine.stopVoice();
     soundEngine.playFinish();
+    const completedOnly = allResults.filter((r) => r.completed);
     const sessionScore = allResults.reduce((sum, r) => sum + r.score, 0);
     const maxScore = allResults.reduce((sum, r) => sum + r.maxScore, 0);
     const durationMin = Math.max(
@@ -218,11 +229,11 @@ export function App() {
     }
 
     const nextCounts = { ...prev.zoneClearCounts };
-    allResults.forEach((r) => {
+    completedOnly.forEach((r) => {
       nextCounts[r.zoneId] = (nextCounts[r.zoneId] || 0) + 1;
     });
 
-    const totalSessions = prev.totalSessions + 1;
+    const totalSessions = prev.totalSessions + (completedOnly.length > 0 ? 1 : 0);
     const totalPoints = prev.totalPoints + sessionScore;
     const bestSessionScore = Math.max(prev.bestSessionScore, sessionScore);
     const totalMinutes = prev.totalMinutes + durationMin;
@@ -236,9 +247,9 @@ export function App() {
       }
     };
 
-    unlock('first_reset');
-    if (allResults.length >= STAGE_ORDER.length) unlock('full_clear');
-    if (grade === 'S') unlock('s_rank');
+    if (completedOnly.length > 0) unlock('first_reset');
+    if (completedOnly.length >= STAGE_ORDER.length) unlock('full_clear');
+    if (completedOnly.length > 0 && grade === 'S') unlock('s_rank');
     if (streakDays >= 3) unlock('streak_3');
     if (totalSessions >= 10) unlock('veteran_10');
 
@@ -260,7 +271,6 @@ export function App() {
     setView('result');
     setSyncStatus({ kind: 'syncing', message: '正在同步至 B站 Toy 云存档与排行榜...' });
 
-    // 1. Submit improved scores once at settlement
     const rankRes = await toyBridge.submitScoresOnSettlement(
       draftSave.totalPoints,
       draftSave.bestSessionScore,
@@ -275,7 +285,6 @@ export function App() {
     };
     setSaveData(finalSave);
 
-    // 2. Persist single batched cloud save once at settlement
     const saveRes = await toyBridge.persistSave(finalSave);
     dirtySaveRef.current = false;
 
@@ -301,9 +310,12 @@ export function App() {
 
   const handleStageComplete = useCallback(
     (result: StageResult) => {
-      setStiffness((prev) => ({ ...prev, [result.zoneId]: 0 }));
+      if (result.completed) {
+        setStiffness((prev) => ({ ...prev, [result.zoneId]: 0 }));
+      }
       const updatedResults = [...sessionResults, result];
       setSessionResults(updatedResults);
+      setPaused(false);
 
       if (queueIndex + 1 < queue.length) {
         setQueueIndex((idx) => idx + 1);
@@ -313,6 +325,22 @@ export function App() {
     },
     [finalizeSession, queue.length, queueIndex, sessionResults],
   );
+
+  const handleSkipStage = () => {
+    soundEngine.stopVoice();
+    soundEngine.playClick();
+    const zoneId = queue[queueIndex];
+    const cfg = STAGES[zoneId];
+    handleStageComplete({
+      zoneId,
+      score: 0,
+      maxScore: cfg.maxScore,
+      completedSteps: 0,
+      totalSteps: 1,
+      durationSec: 0,
+      completed: false,
+    });
+  };
 
   const activeZone = queue[queueIndex] ?? 'neck';
 
@@ -336,7 +364,7 @@ export function App() {
           </div>
           <div>
             <h1 className="brand-title">久坐松绑</h1>
-            <div className="brand-sub">POSTURE RESET // NEO-BRUTAL RELAX</div>
+            <div className="brand-sub">POSTURE RESET // 纯自动声画带练</div>
           </div>
         </div>
 
@@ -357,19 +385,19 @@ export function App() {
 
           <button
             type="button"
-            className={`nb-btn nb-btn-icon ${saveData.handsFree ? 'is-active' : ''}`}
-            onClick={toggleHandsFree}
-            title="开启后动作按节拍自动推进，彻底解放双手"
+            className={`nb-btn nb-btn-icon ${saveData.voiceEnabled ? 'is-active' : ''}`}
+            onClick={toggleVoice}
+            title="开启或关闭中文语音动作口令"
           >
-            <HandsFreeIcon size={15} />
-            免手{saveData.handsFree ? ' ON' : ''}
+            <VoiceIcon enabled={saveData.voiceEnabled} size={15} />
+            语音{saveData.voiceEnabled ? '' : ' 关'}
           </button>
 
           <button
             type="button"
             className="nb-btn nb-btn-icon"
             onClick={toggleSound}
-            aria-label={saveData.soundEnabled ? '关闭音效' : '开启音效'}
+            aria-label={saveData.soundEnabled ? '关闭节拍音' : '开启节拍音'}
           >
             <SoundIcon enabled={saveData.soundEnabled} size={16} />
           </button>
@@ -395,7 +423,7 @@ export function App() {
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 900 }}>
             <ClockIcon size={18} />
             {reminderLeftSec === 0
-              ? '已坐满 45 分钟！立刻来一轮 90 秒救急松绑'
+              ? '已坐满 45 分钟！立刻放开键鼠来一轮带练'
               : `下次久坐松绑倒计时：${formatCountdown(reminderLeftSec)}`}
           </div>
           <div style={{ display: 'flex', gap: 8 }}>
@@ -436,7 +464,7 @@ export function App() {
           <div className="cockpit-right">
             <section className="nb-card launch-card">
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <span className="eyebrow-tag">DESK DECOMPRESSION</span>
+                <span className="eyebrow-tag">HANDS-FREE GUIDED BREAK</span>
                 {allCleared && (
                   <button
                     type="button"
@@ -451,9 +479,9 @@ export function App() {
                 )}
               </div>
 
-              <h2 className="launch-headline">坐麻了？三分钟把僵硬拆干净</h2>
+              <h2 className="launch-headline">坐麻了？点一下，放开双手直接跟练</h2>
               <p className="launch-sub">
-                5 个工位可做的科学放松小游戏：按压蓄力、节奏打卡、方盒呼吸，不离座位也能解除颈肩腕僵硬。
+                纯自动声画带练，全程无需按键盘或点屏幕。靠在椅背上跟着节拍与语音口令，3 分钟解除颈肩腕僵硬。
               </p>
 
               <div className="launch-actions">
@@ -462,7 +490,7 @@ export function App() {
                   className="nb-btn nb-btn-accent nb-btn-lg"
                   onClick={() => startSession('full')}
                 >
-                  完整松绑 · 5关
+                  完整带练 · 5关
                 </button>
                 <button
                   type="button"
@@ -476,7 +504,7 @@ export function App() {
               <div className="stats-strip">
                 <div className="stat-box">
                   <div className="stat-val">{saveData.totalSessions}</div>
-                  <div className="stat-key">累计松绑次数</div>
+                  <div className="stat-key">累计带练次数</div>
                 </div>
                 <div className="stat-box">
                   <div className="stat-val">{saveData.streakDays} 天</div>
@@ -490,7 +518,7 @@ export function App() {
             </section>
 
             {/* 5 Clickable Zone Cards */}
-            <section className="zone-list" aria-label="部位单项训练列表">
+            <section className="zone-list" aria-label="部位单项带练列表">
               {STAGE_ORDER.map((zoneId) => {
                 const cfg = STAGES[zoneId];
                 const val = stiffness[zoneId];
@@ -530,7 +558,7 @@ export function App() {
         </main>
       )}
 
-      {/* VIEW 2: ACTIVE STAGE ARENA */}
+      {/* VIEW 2: ACTIVE GUIDED STAGE ARENA */}
       {view === 'playing' && (
         <main className="stage-shell">
           <div className="stage-topbar">
@@ -538,7 +566,9 @@ export function App() {
               type="button"
               className="nb-btn nb-btn-sm"
               onClick={() => {
+                soundEngine.stopVoice();
                 soundEngine.playClick();
+                setPaused(false);
                 setView('home');
               }}
             >
@@ -557,31 +587,46 @@ export function App() {
               ))}
             </div>
 
-            <span className="mono-label">
-              关卡 {queueIndex + 1} / {queue.length}
-            </span>
+            <div className="stage-actions">
+              <button
+                type="button"
+                className={`nb-btn nb-btn-sm ${paused ? 'nb-btn-volt' : ''}`}
+                onClick={() => {
+                  soundEngine.playClick();
+                  if (!paused) soundEngine.stopVoice();
+                  setPaused((p) => !p);
+                }}
+              >
+                {paused ? <PlayIcon size={14} /> : <PauseIcon size={14} />}
+                {paused ? '继续' : '暂停'}
+              </button>
+              <button type="button" className="nb-btn nb-btn-sm" onClick={handleSkipStage}>
+                <SkipIcon size={14} />
+                跳过
+              </button>
+            </div>
           </div>
 
           {activeZone === 'neck' && (
-            <NeckStage key={`neck-${queueIndex}`} handsFree={saveData.handsFree} onComplete={handleStageComplete} />
+            <NeckStage key={`neck-${queueIndex}`} paused={paused} onComplete={handleStageComplete} />
           )}
           {activeZone === 'shoulder' && (
             <ShoulderStage
               key={`shoulder-${queueIndex}`}
-              handsFree={saveData.handsFree}
+              paused={paused}
               onComplete={handleStageComplete}
             />
           )}
           {activeZone === 'wrist' && (
-            <WristStage key={`wrist-${queueIndex}`} handsFree={saveData.handsFree} onComplete={handleStageComplete} />
+            <WristStage key={`wrist-${queueIndex}`} paused={paused} onComplete={handleStageComplete} />
           )}
           {activeZone === 'spine' && (
-            <SpineStage key={`spine-${queueIndex}`} handsFree={saveData.handsFree} onComplete={handleStageComplete} />
+            <SpineStage key={`spine-${queueIndex}`} paused={paused} onComplete={handleStageComplete} />
           )}
           {activeZone === 'breath' && (
             <BreathStage
               key={`breath-${queueIndex}`}
-              handsFree={saveData.handsFree}
+              paused={paused}
               onComplete={handleStageComplete}
             />
           )}

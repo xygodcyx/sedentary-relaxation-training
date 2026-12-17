@@ -703,6 +703,96 @@ button:focus-visible {
   line-height: 1.45;
 }
 
+.stage-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.coach-timer-card {
+  border: 3px solid var(--ink);
+  box-shadow: var(--shadow-sm);
+  background: var(--surface-alt);
+  padding: 14px 16px;
+}
+
+.coach-timer-card.is-prep {
+  background: #e5ecff;
+}
+
+.coach-timer-card.is-active {
+  background: #effbd1;
+}
+
+.coach-timer-card.is-warn {
+  background: #ffe1d6;
+}
+
+.coach-timer-card.is-cobalt {
+  background: #e5ecff;
+}
+
+.coach-timer-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 4px;
+}
+
+.coach-big-sec {
+  font-family: var(--font-mono);
+  font-size: 34px;
+  font-weight: 900;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.next-cue-strip {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border: 2.5px solid var(--ink);
+  background: var(--bg);
+  padding: 8px 12px;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.finger-visual-row {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 10px;
+  width: 100%;
+  max-width: 280px;
+  align-items: end;
+  min-height: 140px;
+}
+
+.finger-bar {
+  height: 124px;
+  border: 3px solid var(--ink);
+  box-shadow: 3px 3px 0 var(--ink);
+  background: var(--surface);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding-bottom: 10px;
+  font-weight: 900;
+  font-size: 15px;
+  transition: height 220ms ease, background-color 140ms ease;
+}
+
+.finger-bar.is-lit {
+  background: var(--volt);
+}
+
+.finger-bar.is-fist {
+  height: 58px;
+  background: var(--accent);
+  color: #ffffff;
+}
+
 .safety-line {
   font-size: 12px;
   font-weight: 700;

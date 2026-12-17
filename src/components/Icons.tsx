@@ -119,11 +119,39 @@ export function ClockIcon({ size = 16, className }: IconProps) {
   );
 }
 
-export function HandsFreeIcon({ size = 16, className }: IconProps) {
+export function VoiceIcon({ enabled, size = 16 }: { enabled: boolean; size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="square" aria-hidden="true">
+      <rect x="9" y="3" width="6" height="11" />
+      <path d="M5 11a7 7 0 0 0 14 0" />
+      <path d="M12 18v3M8 21h8" />
+      {!enabled && <path d="M4 4l16 16" />}
+    </svg>
+  );
+}
+
+export function PauseIcon({ size = 16, className }: IconProps) {
+  return (
+    <svg className={className} width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="square" aria-hidden="true">
+      <rect x="6" y="4" width="4" height="16" fill="currentColor" />
+      <rect x="14" y="4" width="4" height="16" fill="currentColor" />
+    </svg>
+  );
+}
+
+export function PlayIcon({ size = 16, className }: IconProps) {
   return (
     <svg className={className} width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="square" aria-hidden="true">
-      <circle cx="12" cy="12" r="8" />
-      <path d="M10 9l5 3-5 3V9Z" fill="currentColor" />
+      <path d="M7 4l13 8-13 8V4Z" fill="currentColor" />
+    </svg>
+  );
+}
+
+export function SkipIcon({ size = 16, className }: IconProps) {
+  return (
+    <svg className={className} width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="square" aria-hidden="true">
+      <path d="M5 5l10 7-10 7V5Z" fill="currentColor" />
+      <path d="M19 5v14" />
     </svg>
   );
 }

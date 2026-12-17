@@ -112,7 +112,7 @@ def make_poster() -> Path:
     # Tag pill
     draw_brutal_box(draw, (104, 186, 392, 240), fill=ACCENT, shadow=6, border=4)
     f_tag = load_cjk_font(23)
-    draw_centered_text(draw, (104, 186, 392, 240), "工位 3 分钟互动解压", f_tag, SURFACE, stroke_width=1)
+    draw_centered_text(draw, (104, 186, 392, 240), "放开键鼠 · 3分钟带练", f_tag, SURFACE, stroke_width=1)
 
     # Big Heavy Title
     f_title = load_cjk_font(126)
@@ -121,7 +121,7 @@ def make_poster() -> Path:
 
     # Subtitle block
     f_sub = load_cjk_font(26)
-    draw.text((104, 564), "不离座位 · 5 大部位科学放松小游戏", fill=INK, font=f_sub, stroke_width=1, stroke_fill=INK)
+    draw.text((104, 564), "全程自动带练 · 5 大部位科学放松", fill=INK, font=f_sub, stroke_width=1, stroke_fill=INK)
 
     # 6 Balanced Zone/Mode Badges (3x2 grid)
     zones = [
@@ -130,7 +130,7 @@ def make_poster() -> Path:
         ("03 腕管", SURFACE, INK),
         ("04 胸椎", COBALT, SURFACE),
         ("05 呼吸", VOLT, INK),
-        ("免手跟拍", INK, VOLT),
+        ("语音带练", INK, VOLT),
     ]
     f_pill = load_cjk_font(21)
     for idx, (label, bg_c, fg_c) in enumerate(zones):

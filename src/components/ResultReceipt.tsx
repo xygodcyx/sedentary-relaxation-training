@@ -222,7 +222,9 @@ export function ResultReceipt({
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                   <span className="zone-code">{cfg.code}</span>
                   <span>{cfg.title}</span>
-                  <span className="zone-tag is-done">僵硬清零</span>
+                  <span className={`zone-tag ${item.completed ? 'is-done' : 'is-stiff'}`}>
+                    {item.completed ? '僵硬清零' : '已跳过'}
+                  </span>
                 </div>
                 <span className="mono-label">
                   {item.score} / {item.maxScore}

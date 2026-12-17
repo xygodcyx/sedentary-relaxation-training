@@ -143,7 +143,7 @@ function sanitizeSave(raw: unknown): UserSaveData {
       ? obj.unlockedBadges.filter((x): x is string => typeof x === 'string')
       : [],
     soundEnabled: typeof obj.soundEnabled === 'boolean' ? obj.soundEnabled : true,
-    handsFree: typeof obj.handsFree === 'boolean' ? obj.handsFree : false,
+    voiceEnabled: typeof obj.voiceEnabled === 'boolean' ? obj.voiceEnabled : true,
     lastSubmittedTotalPoints: Number.isFinite(obj.lastSubmittedTotalPoints)
       ? Math.max(0, Number(obj.lastSubmittedTotalPoints))
       : 0,
@@ -175,7 +175,7 @@ function mergeSaves(localSave: UserSaveData, cloudSave: UserSaveData): UserSaveD
     },
     unlockedBadges: Array.from(badgeSet),
     soundEnabled: localSave.soundEnabled,
-    handsFree: localSave.handsFree,
+    voiceEnabled: localSave.voiceEnabled,
     lastSubmittedTotalPoints: Math.max(
       localSave.lastSubmittedTotalPoints,
       cloudSave.lastSubmittedTotalPoints,

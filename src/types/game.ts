@@ -11,7 +11,7 @@ export interface StageConfig {
   enTitle: string;
   partLabel: string;
   shortDesc: string;
-  postureTip: string;
+  prepTip: string;
   safetyNote: string;
   initialStiffness: number;
   estSeconds: number;
@@ -22,8 +22,7 @@ export interface StageResult {
   zoneId: ZoneId;
   score: number;
   maxScore: number;
-  perfectCount: number;
-  goodCount: number;
+  completedSteps: number;
   totalSteps: number;
   durationSec: number;
   completed: boolean;
@@ -45,7 +44,7 @@ export interface UserSaveData {
   zoneClearCounts: Record<ZoneId, number>;
   unlockedBadges: string[];
   soundEnabled: boolean;
-  handsFree: boolean;
+  voiceEnabled: boolean;
   lastSubmittedTotalPoints: number;
   lastSubmittedBestScore: number;
 }
